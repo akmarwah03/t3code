@@ -5,6 +5,7 @@ import {
   GitPullRequestIcon,
   PlusIcon,
   RocketIcon,
+  ServerIcon,
   SettingsIcon,
   SquarePenIcon,
   TerminalIcon,
@@ -48,6 +49,7 @@ import { serverConfigQueryOptions } from "../lib/serverReactQuery";
 import { readNativeApi } from "../nativeApi";
 import { useComposerDraftStore } from "../composerDraftStore";
 import { useHandleNewThread } from "../hooks/useHandleNewThread";
+import { useRemoteStore } from "../remoteStore";
 import { selectThreadTerminalState, useTerminalStateStore } from "../terminalStateStore";
 import { toastManager } from "./ui/toast";
 import {
@@ -249,6 +251,41 @@ function SortableProjectItem({
     >
       {children({ attributes, listeners })}
     </li>
+  );
+}
+
+function RemoteStatusButton() {
+  const remoteStatus = useRemoteStore((s) => s.status);
+  const activeHostName = useRemoteStore((s) => s.activeHostName);
+  const togglePanel = useRemoteStore((s) => s.togglePanel);
+
+  const isConnected = remoteStatus === "connected";
+  const isConnecting = remoteStatus === "connecting";
+
+  return (
+    <SidebarMenuButton
+      size="sm"
+      className={`gap-2 px-2 py-1.5 hover:bg-accent hover:text-foreground ${
+        isConnected
+          ? "text-emerald-600 dark:text-emerald-400"
+          : isConnecting
+            ? "text-amber-600 dark:text-amber-400"
+            : "text-muted-foreground/70"
+      }`}
+      onClick={togglePanel}
+    >
+      <ServerIcon className="size-3.5" />
+      <span className="text-xs truncate">
+        {isConnected
+          ? `Remote: ${activeHostName ?? "Connected"}`
+          : isConnecting
+            ? "Connecting..."
+            : "Remote SSH"}
+      </span>
+      {isConnected && (
+        <span className="ml-auto size-1.5 rounded-full bg-emerald-500" />
+      )}
+    </SidebarMenuButton>
   );
 }
 
@@ -1679,6 +1716,9 @@ export default function Sidebar() {
       <SidebarSeparator />
       <SidebarFooter className="p-2">
         <SidebarMenu>
+          <SidebarMenuItem>
+            <RemoteStatusButton />
+          </SidebarMenuItem>
           <SidebarMenuItem>
             {isOnSettings ? (
               <SidebarMenuButton

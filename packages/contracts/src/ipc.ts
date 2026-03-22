@@ -46,6 +46,11 @@ import type {
   OrchestrationReadModel,
 } from "./orchestration";
 import { EditorId } from "./editor";
+import type {
+  RemoteConnectionProfile,
+  RemoteConnectionStatus,
+  RemoteStatusPayload,
+} from "./remote";
 
 export interface ContextMenuItem<T extends string = string> {
   id: T;
@@ -169,5 +174,14 @@ export interface NativeApi {
     ) => Promise<OrchestrationGetFullThreadDiffResult>;
     replayEvents: (fromSequenceExclusive: number) => Promise<OrchestrationEvent[]>;
     onDomainEvent: (callback: (event: OrchestrationEvent) => void) => () => void;
+  };
+  remote: {
+    connect: (profileId: string) => Promise<void>;
+    disconnect: () => Promise<void>;
+    getStatus: () => Promise<RemoteStatusPayload>;
+    listProfiles: () => Promise<RemoteConnectionProfile[]>;
+    saveProfile: (profile: RemoteConnectionProfile) => Promise<void>;
+    removeProfile: (profileId: string) => Promise<void>;
+    onStatusChange: (callback: (status: RemoteStatusPayload) => void) => () => void;
   };
 }

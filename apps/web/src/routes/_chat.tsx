@@ -4,6 +4,7 @@ import { Outlet, createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect } from "react";
 
 import ThreadSidebar from "../components/Sidebar";
+import RemoteConnectionPanel from "../components/RemoteConnectionPanel";
 import { useHandleNewThread } from "../hooks/useHandleNewThread";
 import { isTerminalFocused } from "../lib/terminalFocus";
 import { serverConfigQueryOptions } from "../lib/serverReactQuery";
@@ -118,6 +119,7 @@ function ChatRouteLayout() {
         className="border-r border-border bg-card text-foreground"
       >
         <ThreadSidebar />
+        <RemoteConnectionPanel />
       </Sidebar>
       <Outlet />
     </SidebarProvider>

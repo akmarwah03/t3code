@@ -3,6 +3,7 @@ import {
   ORCHESTRATION_WS_METHODS,
   type ContextMenuItem,
   type NativeApi,
+  type RemoteStatusPayload,
   ServerConfigUpdatedPayload,
   WS_CHANNELS,
   WS_METHODS,
@@ -15,6 +16,7 @@ import { WsTransport } from "./wsTransport";
 let instance: { api: NativeApi; transport: WsTransport } | null = null;
 const welcomeListeners = new Set<(payload: WsWelcomePayload) => void>();
 const serverConfigUpdatedListeners = new Set<(payload: ServerConfigUpdatedPayload) => void>();
+const remoteStatusListeners = new Set<(payload: RemoteStatusPayload) => void>();
 
 /**
  * Subscribe to the server welcome message. If a welcome was already received
@@ -80,6 +82,16 @@ export function createWsNativeApi(): NativeApi {
   transport.subscribe(WS_CHANNELS.serverConfigUpdated, (message) => {
     const payload = message.data;
     for (const listener of serverConfigUpdatedListeners) {
+      try {
+        listener(payload);
+      } catch {
+        // Swallow listener errors
+      }
+    }
+  });
+  transport.subscribe(WS_CHANNELS.remoteStatus, (message) => {
+    const payload = message.data;
+    for (const listener of remoteStatusListeners) {
       try {
         listener(payload);
       } catch {
@@ -175,8 +187,31 @@ export function createWsNativeApi(): NativeApi {
           callback(message.data),
         ),
     },
+    remote: {
+      connect: (profileId) => transport.request(WS_METHODS.remoteConnect, { profileId }),
+      disconnect: () => transport.request(WS_METHODS.remoteDisconnect, {}),
+      getStatus: () => transport.request(WS_METHODS.remoteGetStatus, {}),
+      listProfiles: () => transport.request(WS_METHODS.remoteListProfiles, {}),
+      saveProfile: (profile) => transport.request(WS_METHODS.remoteSaveProfile, profile),
+      removeProfile: (profileId) =>
+        transport.request(WS_METHODS.remoteRemoveProfile, { profileId }),
+      onStatusChange: (callback) => {
+        remoteStatusListeners.add(callback);
+        return () => {
+          remoteStatusListeners.delete(callback);
+        };
+      },
+    },
   };
 
   instance = { api, transport };
   return api;
+}
+
+/**
+ * Get the underlying WsTransport instance.
+ * Used by the remote connection store to switch WebSocket URLs.
+ */
+export function getWsTransport(): WsTransport | null {
+  return instance?.transport ?? null;
 }

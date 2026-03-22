@@ -60,6 +60,7 @@ import { clamp } from "effect/Number";
 import { Open, resolveAvailableEditors } from "./open";
 import { ServerConfig } from "./config";
 import { GitCore } from "./git/Services/GitCore.ts";
+import { RemoteConnectionManager } from "./remote/Services/RemoteConnectionManager";
 import { tryHandleProjectFaviconRequest } from "./projectFaviconRoute";
 import {
   ATTACHMENTS_ROUTE_PREFIX,
@@ -217,7 +218,8 @@ export type ServerRuntimeServices =
   | TerminalManager
   | Keybindings
   | Open
-  | AnalyticsService;
+  | AnalyticsService
+  | RemoteConnectionManager;
 
 export class ServerLifecycleError extends Schema.TaggedErrorClass<ServerLifecycleError>()(
   "ServerLifecycleError",
@@ -603,6 +605,7 @@ export const createServer = Effect.fn(function* (): Effect.fn.Return<
   const checkpointDiffQuery = yield* CheckpointDiffQuery;
   const orchestrationReactor = yield* OrchestrationReactor;
   const { openInEditor } = yield* Open;
+  const remoteConnectionManager = yield* RemoteConnectionManager;
 
   const subscriptionsScope = yield* Scope.make("sequential");
   yield* Effect.addFinalizer(() => Scope.close(subscriptionsScope, Exit.void));
@@ -881,6 +884,77 @@ export const createServer = Effect.fn(function* (): Effect.fn.Return<
         const body = stripRequestTag(request.body);
         const keybindingsConfig = yield* keybindingsManager.upsertKeybindingRule(body);
         return { keybindings: keybindingsConfig, issues: [] };
+      }
+
+      // Remote SSH methods
+      case WS_METHODS.remoteConnect: {
+        const body = stripRequestTag(request.body);
+        yield* remoteConnectionManager.connect(body.profileId).pipe(
+          Effect.mapError(
+            (cause) =>
+              new RouteRequestError({
+                message: `Remote connect failed: ${String(cause)}`,
+              }),
+          ),
+        );
+        const status = yield* remoteConnectionManager.getStatus;
+        yield* pushBus.publishAll(WS_CHANNELS.remoteStatus, status);
+        return status;
+      }
+
+      case WS_METHODS.remoteDisconnect: {
+        yield* remoteConnectionManager.disconnect.pipe(
+          Effect.mapError(
+            (cause) =>
+              new RouteRequestError({
+                message: `Remote disconnect failed: ${String(cause)}`,
+              }),
+          ),
+        );
+        const status = yield* remoteConnectionManager.getStatus;
+        yield* pushBus.publishAll(WS_CHANNELS.remoteStatus, status);
+        return status;
+      }
+
+      case WS_METHODS.remoteGetStatus: {
+        return yield* remoteConnectionManager.getStatus;
+      }
+
+      case WS_METHODS.remoteListProfiles: {
+        return yield* remoteConnectionManager.listProfiles.pipe(
+          Effect.mapError(
+            (cause) =>
+              new RouteRequestError({
+                message: `Failed to list remote profiles: ${String(cause)}`,
+              }),
+          ),
+        );
+      }
+
+      case WS_METHODS.remoteSaveProfile: {
+        const body = stripRequestTag(request.body);
+        yield* remoteConnectionManager.saveProfile(body).pipe(
+          Effect.mapError(
+            (cause) =>
+              new RouteRequestError({
+                message: `Failed to save remote profile: ${String(cause)}`,
+              }),
+          ),
+        );
+        return { ok: true };
+      }
+
+      case WS_METHODS.remoteRemoveProfile: {
+        const body = stripRequestTag(request.body);
+        yield* remoteConnectionManager.removeProfile(body.profileId).pipe(
+          Effect.mapError(
+            (cause) =>
+              new RouteRequestError({
+                message: `Failed to remove remote profile: ${String(cause)}`,
+              }),
+          ),
+        );
+        return { ok: true };
       }
 
       default: {

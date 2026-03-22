@@ -57,7 +57,8 @@ export class WsTransport {
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   private disposed = false;
   private state: TransportState = "connecting";
-  private readonly url: string;
+  private url: string;
+  private readonly originalUrl: string;
 
   constructor(url?: string) {
     const bridgeUrl = window.desktopBridge?.getWsUrl();
@@ -69,6 +70,7 @@ export class WsTransport {
         : envUrl && envUrl.length > 0
           ? envUrl
           : `${window.location.protocol === "https:" ? "wss" : "ws"}://${window.location.hostname}:${window.location.port}`);
+    this.originalUrl = this.url;
     this.connect();
   }
 
@@ -136,6 +138,56 @@ export class WsTransport {
 
   getState(): TransportState {
     return this.state;
+  }
+
+  /**
+   * Reconnect the transport to a different WebSocket URL.
+   * Used when connecting to a remote server through an SSH tunnel.
+   * Preserves all push subscriptions — they will receive events from the new connection.
+   */
+  reconnectToUrl(newUrl: string) {
+    if (this.disposed) return;
+    // Close current connection without triggering reconnect
+    this.ws?.close();
+    this.ws = null;
+    // Clear pending requests (they'll fail)
+    for (const pending of this.pending.values()) {
+      clearTimeout(pending.timeout);
+      pending.reject(new Error("Transport reconnecting to new URL"));
+    }
+    this.pending.clear();
+    this.outboundQueue.length = 0;
+    if (this.reconnectTimer !== null) {
+      clearTimeout(this.reconnectTimer);
+      this.reconnectTimer = null;
+    }
+    // Update URL and reconnect
+    this.url = newUrl;
+    this.reconnectAttempt = 0;
+    this.state = "connecting";
+    this.latestPushByChannel.clear();
+    this.connect();
+  }
+
+  /**
+   * Reconnect back to the original (local) WebSocket URL.
+   */
+  reconnectToLocal() {
+    this.reconnectToUrl(this.originalUrl);
+  }
+
+  /**
+   * Get the current WebSocket URL.
+   */
+  getUrl(): string {
+    return this.url;
+  }
+
+  /**
+   * Check if currently connected to a remote (non-original) URL.
+   */
+  isRemote(): boolean {
+    return this.url !== this.originalUrl;
   }
 
   dispose() {

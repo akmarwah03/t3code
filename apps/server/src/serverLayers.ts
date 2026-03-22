@@ -35,6 +35,9 @@ import { GitServiceLive } from "./git/Layers/GitService";
 import { BunPtyAdapterLive } from "./terminal/Layers/BunPTY";
 import { NodePtyAdapterLive } from "./terminal/Layers/NodePTY";
 import { AnalyticsService } from "./telemetry/Services/AnalyticsService";
+import { SshConnectionLive } from "./remote/Layers/SshConnectionLive";
+import { SshTunnelLive } from "./remote/Layers/SshTunnelLive";
+import { RemoteConnectionManagerLive } from "./remote/Layers/RemoteConnectionManagerLive";
 
 export function makeServerProviderLayer(): Layer.Layer<
   ProviderService,
@@ -122,11 +125,17 @@ export function makeServerRuntimeServicesLayer() {
     Layer.provideMerge(textGenerationLayer),
   );
 
+  const remoteLayer = RemoteConnectionManagerLive.pipe(
+    Layer.provide(SshTunnelLive),
+    Layer.provide(SshConnectionLive),
+  );
+
   return Layer.mergeAll(
     orchestrationReactorLayer,
     gitCoreLayer,
     gitManagerLayer,
     terminalLayer,
     KeybindingsLive,
+    remoteLayer,
   ).pipe(Layer.provideMerge(NodeServices.layer));
 }

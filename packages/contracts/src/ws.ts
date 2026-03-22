@@ -37,6 +37,17 @@ import { KeybindingRule } from "./keybindings";
 import { ProjectSearchEntriesInput, ProjectWriteFileInput } from "./project";
 import { OpenInEditorInput } from "./editor";
 import { ServerConfigUpdatedPayload } from "./server";
+import {
+  REMOTE_WS_CHANNELS,
+  REMOTE_WS_METHODS,
+  RemoteConnectInput,
+  RemoteDisconnectInput,
+  RemoteGetStatusInput,
+  RemoteListProfilesInput,
+  RemoteRemoveProfileInput,
+  RemoteSaveProfileInput,
+  RemoteStatusPayload,
+} from "./remote";
 
 // ── WebSocket RPC Method Names ───────────────────────────────────────
 
@@ -75,6 +86,9 @@ export const WS_METHODS = {
   // Server meta
   serverGetConfig: "server.getConfig",
   serverUpsertKeybinding: "server.upsertKeybinding",
+
+  // Remote SSH methods
+  ...REMOTE_WS_METHODS,
 } as const;
 
 // ── Push Event Channels ──────────────────────────────────────────────
@@ -83,6 +97,7 @@ export const WS_CHANNELS = {
   terminalEvent: "terminal.event",
   serverWelcome: "server.welcome",
   serverConfigUpdated: "server.configUpdated",
+  ...REMOTE_WS_CHANNELS,
 } as const;
 
 // -- Tagged Union of all request body schemas ─────────────────────────
@@ -139,6 +154,14 @@ const WebSocketRequestBody = Schema.Union([
   // Server meta
   tagRequestBody(WS_METHODS.serverGetConfig, Schema.Struct({})),
   tagRequestBody(WS_METHODS.serverUpsertKeybinding, KeybindingRule),
+
+  // Remote SSH methods
+  tagRequestBody(WS_METHODS.remoteConnect, RemoteConnectInput),
+  tagRequestBody(WS_METHODS.remoteDisconnect, RemoteDisconnectInput),
+  tagRequestBody(WS_METHODS.remoteGetStatus, RemoteGetStatusInput),
+  tagRequestBody(WS_METHODS.remoteListProfiles, RemoteListProfilesInput),
+  tagRequestBody(WS_METHODS.remoteSaveProfile, RemoteSaveProfileInput),
+  tagRequestBody(WS_METHODS.remoteRemoveProfile, RemoteRemoveProfileInput),
 ]);
 
 export const WebSocketRequest = Schema.Struct({
@@ -174,6 +197,7 @@ export interface WsPushPayloadByChannel {
   readonly [WS_CHANNELS.serverConfigUpdated]: typeof ServerConfigUpdatedPayload.Type;
   readonly [WS_CHANNELS.terminalEvent]: typeof TerminalEvent.Type;
   readonly [ORCHESTRATION_WS_CHANNELS.domainEvent]: OrchestrationEvent;
+  readonly [WS_CHANNELS.remoteStatus]: typeof RemoteStatusPayload.Type;
 }
 
 export type WsPushChannel = keyof WsPushPayloadByChannel;
@@ -200,12 +224,17 @@ export const WsPushOrchestrationDomainEvent = makeWsPushSchema(
   ORCHESTRATION_WS_CHANNELS.domainEvent,
   OrchestrationEvent,
 );
+export const WsPushRemoteStatus = makeWsPushSchema(
+  WS_CHANNELS.remoteStatus,
+  RemoteStatusPayload,
+);
 
 export const WsPushChannelSchema = Schema.Literals([
   WS_CHANNELS.serverWelcome,
   WS_CHANNELS.serverConfigUpdated,
   WS_CHANNELS.terminalEvent,
   ORCHESTRATION_WS_CHANNELS.domainEvent,
+  WS_CHANNELS.remoteStatus,
 ]);
 export type WsPushChannelSchema = typeof WsPushChannelSchema.Type;
 
@@ -214,6 +243,7 @@ export const WsPush = Schema.Union([
   WsPushServerConfigUpdated,
   WsPushTerminalEvent,
   WsPushOrchestrationDomainEvent,
+  WsPushRemoteStatus,
 ]);
 export type WsPush = typeof WsPush.Type;
 
